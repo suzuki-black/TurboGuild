@@ -21,6 +21,8 @@ u8 g_sector[512];
 u8 *g_pc_disk;
 u16 g_pc_disk_secs;
 u16 g_pc_reads, g_pc_writes;
+u8 g_pc_media;                         /* 最後に disk_media で決めたメディア ID（テストが見る） */
+void disk_media(u8 media) { g_pc_media = media; }
 u8 disk_read(u16 sector, u8 count, u8 *buf)
 {
     if (!g_pc_disk) return DISK_NODISK;

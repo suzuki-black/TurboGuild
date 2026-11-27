@@ -7,7 +7,6 @@
 #include "../ram.h"
 
 #define H_PHYD   (*(volatile u8 *)0xFFA7)
-#define MEDIA_2DD 0xF9
 #define RETRY     3
 
 static u8 map_error(u8 e)
@@ -29,7 +28,7 @@ static u8 transfer(u8 write, u16 sector, u8 count, u8 *buf)
     r->write = write;
     r->drive = 0;
     r->count = count;
-    r->media = MEDIA_2DD;
+    if (!r->media) r->media = MEDIA_2DD;   /* 起動したてはまだ決まっていない */
     r->sector = sector;
     r->buf = buf;
     for (i = 0; i < RETRY; i++) {
@@ -41,6 +40,8 @@ static u8 transfer(u8 write, u16 sector, u8 count, u8 *buf)
     }
     return map_error(e);
 }
+
+void disk_media(u8 media) { g_diskreq.media = media; }
 
 u8 disk_read(u16 sector, u8 count, u8 *buf)  { return transfer(0, sector, count, buf); }
 u8 disk_write(u16 sector, u8 count, u8 *buf) { return transfer(1, sector, count, buf); }

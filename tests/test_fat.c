@@ -183,6 +183,54 @@ static void test_errors(void)
     CHECK(fat_open() == DISK_NODISK);
 }
 
+/* 決まった形だけ受け付ける（DECISIONS #117）。嘘の BPB・FAT の頭の違うディスクは、何も書かずに断る。1DD は F8 で読み書きする */
+extern u8 g_pc_media;
+static u8 keep[SECS * 512];
+static void lie(int off, int v1, int v2)
+{
+    blank();
+    img[off] = (u8)v1;
+    if (v2 >= 0) img[off + 1] = (u8)v2;
+    memcpy(keep, img, sizeof img);
+    CHECK(fat_open() == DISK_OK && g_fat.state == FS_BAD && fat_create(&dt) == DISK_ERROR);
+    CHECK(!memcmp(keep, img, sizeof img));                         /* どこも書いていない */
+}
+static void test_shapes(void)
+{
+    u8 *b = img, *f;
+    int k;
+    blank();
+    CHECK(fat_open() == DISK_OK && g_fat.state == FS_NONE && g_pc_media == MEDIA_2DD);
+    lie(14, 0, 0);                    /* 予約 0: FAT がブートセクタに重なる */
+    lie(22, 0x00, 0x80);              /* FAT 32768 セクタ: 16 ビットの足し算が一周する */
+    lie(19, 0xFF, 0xFF);              /* 全セクタがディスクより大きい */
+    lie(21, 0xF0, -1);                /* 2HD のメディア ID */
+    lie(13, 4, -1);                   /* 区画あたり 4 セクタ（範囲としては正しい） */
+    lie(17, 224, 0);                  /* ルート 224 件 */
+    lie(16, 1, -1);                   /* FAT 1 枚 */
+    lie(11, 0x00, 0x04);              /* 1024 バイト/セクタ */
+    lie(512, 0xF8, -1);               /* FAT の頭がブートセクタのメディア ID と違う */
+    lie(513, 0x00, -1);               /* FAT の頭が FF FF でない */
+    /* 1DD（360KB, F8）: ブート 0 / FAT 1〜2・3〜4 / ルート 5〜11 / データ 12〜 */
+    memset(img, 0, sizeof img);
+    b[0] = 0xEB; b[1] = 0xFE; b[2] = 0x90;
+    b[11] = 0x00; b[12] = 0x02; b[13] = 2; b[14] = 1; b[16] = 2; b[17] = 112;
+    b[19] = 720 & 255; b[20] = 720 >> 8; b[21] = 0xF8; b[22] = 2;
+    for (k = 1; k <= 3; k += 2) { f = img + k * 512; f[0] = 0xF8; f[1] = f[2] = 0xFF; }
+    memcpy(img + 16 * 512, "TGSAVE01", 8);                          /* 以前の版の形は 2DD だけ。1DD では見ない */
+    g_pc_disk_secs = 720;
+    CHECK(fat_open() == DISK_OK && g_fat.state == FS_NONE && g_pc_media == MEDIA_1DD);
+    CHECK(g_fat.root_start == 5 && g_fat.data_start == 12 && g_fat.nclus == 354 && g_fat.spf == 2);
+    CHECK(fat_create(&dt) == DISK_OK && g_fat.state == FS_FILE && g_fat.sec[0] == 12 && g_fat.sec[8] == 20);
+    CHECK(!memcmp(img + 5 * 512, "TGSAVE  DAT", 11) && img[5 * 512 + 26] == 2);
+    f = img + 512;                                                  /* 鎖 2→3→4→5→6(終わり)、写しも同じ */
+    CHECK(f[3] == 0x03 && f[4] == 0x40 && f[5] == 0x00 && f[6] == 0x05 && f[7] == 0x60 && f[8] == 0x00 && f[9] == 0xFF && (f[10] & 0x0F) == 0x0F);
+    CHECK(!memcmp(img + 512, img + 3 * 512, 1024));
+    CHECK(fat_open() == DISK_OK && g_fat.state == FS_FILE && g_fat.sec[0] == 12);
+    blank();                                                        /* 2DD に戻すと F9 に戻る */
+    CHECK(fat_open() == DISK_OK && g_pc_media == MEDIA_2DD);
+}
+
 int main(void)
 {
     test_blank();
@@ -191,6 +239,7 @@ int main(void)
     test_legacy();
     test_boundary();
     test_errors();
+    test_shapes();
     printf("fat          %d checks %s\n", checks, fails ? "NG" : "ok");
     return fails ? 1 : 0;
 }

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* fat12.c — セーブディスクの FAT12（fat12.h）。バッファは g_sector 1 枚だけで、FAT はセクタ単位で読み書きする。
- * 対応するのは BPB が 512 バイト/セクタ・クラスタ数 4085 未満（FAT12）のディスク。2DD の標準なら
+ * 使うのは標準の 2DD（720KB, F9h）と 1DD（360KB, F8h）だけ（下の shapes）。2DD なら
  *   ブート 0 / FAT 1〜3・4〜6 / ルート 7〜13 / データ 14〜（1 クラスタ 2 セクタ）。
  * ファイルが無いときは、以前の版がセクタ 16〜24 に直接書いた形かを見る。作るときはその場所が空いていれば
  * そこをファイルとして FAT に登録するので、中身を移さずにそのまま続けられる。 */
@@ -85,26 +85,39 @@ static u8 same(const u8 *a, const u8 *b, u8 n)
 
 static u16 first_sec(u16 c) { return (u16)(g_fat.data_start + (c - 2) * g_fat.spc); }
 
-/* ブートセクタの BPB から配置を求める。FAT12 でなければ 0 */
-static u8 parse_bpb(void)
+/* 受け付けるディスクの形（DECISIONS #117）。ブートセクタの 11〜23 バイト目（BPB）がどちらかと全部一致するときだけ使う。
+ * BPB の数字はディスクに書かれたただのデータで、嘘の値でも範囲の確かめを素通りすることがある（16 ビットの足し算が
+ * あふれて位置が一周する、予約セクタ 0 で FAT がブートセクタに重なる、など）。だから位置と区画の数はディスクから読まず、
+ * ここの表の値を使う。2HD などは使えないが、turboR の内蔵ドライブは 720KB まで */
+typedef struct {
+    u8  bpb[13];       /* セクタの大きさ 512・区画あたり 2 セクタ・予約 1・FAT 2 枚・ルート 112 件・全セクタ・メディア ID・FAT のセクタ数 */
+    u8  spf;
+    u16 nclus;         /* (全セクタ - データの先頭) / 2 */
+} DiskShape;
+static const DiskShape shapes[2] = {
+    { { 0x00, 0x02, 2, 0x01, 0x00, 2, 112, 0x00, 0xA0, 0x05, MEDIA_2DD, 3, 0x00 }, 3, 713 },   /* 2DD 720KB: データは 14 から */
+    { { 0x00, 0x02, 2, 0x01, 0x00, 2, 112, 0x00, 0xD0, 0x02, MEDIA_1DD, 2, 0x00 }, 2, 354 },   /* 1DD 360KB: データは 12 から */
+};
+
+/* g_sector のブートセクタが表のどちらかなら、その配置を g_fat に入れてメディア ID を返す。どちらでもなければ 0 */
+static u8 match_shape(void)
 {
-    const u8 *b = g_sector;
-    u16 res = rd16(b + 14), ents = rd16(b + 17), total = rd16(b + 19);
-    u8 spc = b[13];
-    if (rd16(b + 11) != 512 || !spc || (spc & (spc - 1)) || !b[16] || b[16] > 2 || !ents || !total) return 0;
-    g_fat.spc = spc;
-    g_fat.nfat = b[16];
-    g_fat.spf = rd16(b + 22);
-    if (!g_fat.spf) return 0;
-    g_fat.fat_start = res;
-    g_fat.root_start = (u16)(res + g_fat.nfat * g_fat.spf);
-    g_fat.root_secs = (u16)((ents + 15) >> 4);
-    g_fat.data_start = (u16)(g_fat.root_start + g_fat.root_secs);
-    if (total <= g_fat.data_start) return 0;
-    g_fat.nclus = (u16)((total - g_fat.data_start) / spc);
-    if (g_fat.nclus >= 4085) return 0;
-    /* FAT 1 枚に全クラスタの項目が入ること（足りない BPB だと FAT の外＝ルートやデータを書き換えてしまう） */
-    return (u8)((u32)(g_fat.nclus + 2) * 3 / 2 + 1 <= (u32)g_fat.spf * 512);
+    const DiskShape *d;
+    u8 k;
+    for (k = 0; k < 2; k++) {
+        d = &shapes[k];
+        if (!same(g_sector + 11, d->bpb, sizeof(d->bpb))) continue;
+        g_fat.spc = 2;
+        g_fat.nfat = 2;
+        g_fat.spf = d->spf;
+        g_fat.fat_start = 1;
+        g_fat.root_start = (u16)(1 + 2 * d->spf);
+        g_fat.root_secs = 7;
+        g_fat.data_start = (u16)(g_fat.root_start + 7);
+        g_fat.nclus = d->nclus;
+        return d->bpb[10];
+    }
+    return 0;
 }
 
 /* ルートで TGSAVE.DAT を探す（見つかれば先頭クラスタ、無ければ 0）。free には最初の空き（無ければ NO_SEC）を返す */
@@ -133,16 +146,20 @@ static u8 find_entry(u16 *clus, u16 *free_sec, u8 *free_k)
 FAR(u8, fat_open, (void))
 {
     u16 c, fs;
-    u8 n, k, fk, e;
+    u8 n, k, fk, e, m;
     g_fat.state = FS_BAD;
     g_fat.cache = NO_SEC;
     g_fat.dirty = 0;
+    disk_media(MEDIA_2DD);                              /* セクタ 0 はどちらの形でも同じ場所 */
     if ((e = load(0)) != DISK_OK) return e;
-    if (!parse_bpb()) return DISK_OK;
+    if (!(m = match_shape())) return DISK_OK;
+    disk_media(m);
+    if ((e = load(1)) != DISK_OK) return e;             /* FAT の先頭はメディア ID と FF FF（MSX-DOS と同じ確かめ） */
+    if (g_sector[0] != m || g_sector[1] != 0xFF || g_sector[2] != 0xFF) return DISK_OK;
     if ((e = find_entry(&c, &fs, &fk)) != DISK_OK) return e;
     if (!c) {                                           /* ファイルが無い: 以前の版の形か */
         g_fat.state = FS_NONE;
-        if (g_fat.data_start > FAT_LEGACY_SEC) return DISK_OK;
+        if (m != MEDIA_2DD) return DISK_OK;             /* 以前の版は 2DD にしか書いていない */
         if ((e = load(FAT_LEGACY_SEC)) != DISK_OK) return e;
         if (!same(g_sector, legacy_id, 8)) return DISK_OK;
         for (n = 0; n < FAT_FILE_SECS; n++) g_fat.sec[n] = (u16)(FAT_LEGACY_SEC + n);

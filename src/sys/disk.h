@@ -12,4 +12,7 @@
 #define DISK_NEWFILE 6   /* セーブのファイルが無いディスク。作ってよいかを聞く（savedisk_save） */
 u8 disk_read(u16 sector, u8 count, u8 *buf);
 u8 disk_write(u16 sector, u8 count, u8 *buf);
+#define MEDIA_2DD 0xF9   /* 両面 720KB（turboR の内蔵ドライブの標準） */
+#define MEDIA_1DD 0xF8   /* 片面 360KB */
+void disk_media(u8 media);   /* PHYDIO に渡すメディア ID（論理セクタをトラックと面へ割り当てる形）。fat_open がブートセクタから決める */
 #endif
