@@ -19,7 +19,9 @@ AS       := sdasz80
 PYTHON   := python3
 OPENMSX  := openmsx
 # 自動の検査は作者の settings.xml のコピーで起動する。openMSX は終了時に設定を書き戻すので、
-# そのまま起動すると作者の環境（音量・samples など）を上書きしてしまう。手で遊ぶ make run だけは本体の設定を使う
+# そのまま起動すると作者の環境（音量・samples など）を上書きしてしまう。
+# 手で遊ぶ make run は、遊ぶ用の設定ファイル（PLAY_SETTINGS）があればそれで起動する（無ければ openMSX の既定の設定）
+PLAY_SETTINGS ?= $(HOME)/.openMSX/share/settings_play.xml
 OMSX_SETTINGS = $(abspath $(B))/openmsx_settings.xml
 OMSX_COPY = cp $(HOME)/.openMSX/share/settings.xml $(OMSX_SETTINGS) 2>/dev/null || printf "<!DOCTYPE settings SYSTEM 'settings.dtd'>\n<settings>\n  <settings/>\n</settings>\n" > $(OMSX_SETTINGS)
 OPENMSX_T = $(OPENMSX) -setting $(OMSX_SETTINGS)
@@ -174,7 +176,7 @@ test: $(B)/data.stamp src/data/ops_hist.h src/data/border.h
 
 # ---- openMSX ----
 run: all
-	$(OPENMSX) -machine $(MACHINE) -carta $(ROM) -romtype ASCII8 -diska $(DSK)
+	$(OPENMSX) $(if $(wildcard $(PLAY_SETTINGS)),-setting $(PLAY_SETTINGS)) -machine $(MACHINE) -carta $(ROM) -romtype ASCII8 -diska $(DSK)
 
 # 後始末はこの ROM のパスで絞る（pkill -f openmsx は他プロジェクトを巻き込む）
 KILL_MINE = for p in `ps -eo pid,args | grep "[o]penmsx" | grep -F "$(abspath $(B))/run" | awk '{print $$1}'`; do kill -9 $$p 2>/dev/null || true; done

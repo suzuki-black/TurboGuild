@@ -322,6 +322,11 @@ When starting openMSX by hand, always pass `-romtype ASCII8`:
 openmsx -machine Panasonic_FS-A1ST -carta bin/TurboGuild.rom -romtype ASCII8 -diska bin/save.dsk
 ```
 
+openMSX saves its settings when it quits. To keep a separate settings file for playing, put it at
+`~/.openMSX/share/settings_play.xml`: `make run` passes it with `-setting` when it exists (another file:
+`make run PLAY_SETTINGS=<file>`). The automated checks (`make check`, `make play`, ...) always start from a copy
+in `build/`, so they never change your settings.
+
 On real hardware, use an ASCII8-capable cartridge: write the ROM to a flash cartridge with the **ASCII8 mapper
 type**, or load it into a 1 MB RAM cartridge (it has run on an FS-A1ST this way, from an ESERAMair).
 
@@ -693,6 +698,11 @@ make run
 ```bash
 openmsx -machine Panasonic_FS-A1ST -carta bin/TurboGuild_ja.rom -romtype ASCII8 -diska bin/save.dsk
 ```
+
+openMSX は終了するときに設定を保存します。遊ぶための設定を分けておくなら `~/.openMSX/share/settings_play.xml` に
+置いてください。`make run` は、このファイルがあれば `-setting` で渡します（別のファイルなら
+`make run PLAY_SETTINGS=<ファイル>`）。自動の検査（`make check`・`make play` など）は毎回 `build/` に写した設定で
+起動するので、あなたの設定は変わりません。
 
 実機では、ASCII8 で動くカートリッジを使います。フラッシュROMカートリッジなら**マッパ種別 ASCII8** で書き込み、
 1MB の RAM カートリッジなら ROM を読み込ませます（ESERAMair から FS-A1ST で動かしました）。
