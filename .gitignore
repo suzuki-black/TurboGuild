@@ -4,3 +4,5 @@ bin/
 src/data/*.h
 __pycache__/
 data/lang/*.missing.tsv
+# プレイ動画の素材・書き出し（大きいので git に入れない。make clean でも消えない場所）
+video/

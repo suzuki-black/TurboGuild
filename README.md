@@ -365,6 +365,7 @@ docs/      design documents and records
 - **[DECISIONS](docs/DECISIONS.md)** — changes from the spec and provisional decisions, with the numbers behind them.
 - **[MEMORY_MAP](docs/MEMORY_MAP.md)** — ROM page allocation (the build assembles the ROM from this table).
 - **[Development log](docs/開発記録.md)** — status and checks per phase, and the pitfalls we hit.
+- **[Fact check](docs/時代考証.md)** — feature by feature, whether it really existed in 2011 feature-phone social games, with sources.
 - **[CHANGELOG](CHANGELOG.md)** — what changed in each release.
 
 ### How it got here
@@ -741,6 +742,7 @@ docs/      企画書・設計の記録
 - **[DECISIONS](docs/DECISIONS.md)** — 仕様からの変更と仮決めの記録（根拠の数字つき）。
 - **[MEMORY_MAP](docs/MEMORY_MAP.md)** — ROM のページ割り当て（ビルドはこの表から組み立てる）。
 - **[開発記録](docs/開発記録.md)** — フェーズごとの状況と確認方法、踏んだ地雷。
+- **[時代考証](docs/時代考証.md)** — 機能ごとに「2011 年のガラケーソシャゲにあったか」を出典つきで調べた記録。
 - **[CHANGELOG](CHANGELOG.md)** — リリースごとの変更点。
 
 ### ここに至るまで
