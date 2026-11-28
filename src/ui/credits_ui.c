@@ -44,6 +44,7 @@ FAR(void, credits_draw, (void))
 
 static void finish(void)
 {
+    vdp_fill(0, 0, SCREEN_W, 256, COL_BLACK);       /* 先に消す: 縦スクロールを 0 に戻すと、流した行が上から見えてしまう */
     vdp_wreg(23, 0);
     if (!g_save.credits_seen) {
         g_save.credits_seen = 1;
@@ -63,7 +64,10 @@ FAR(void, credits_update, (void))
         return;
     }
     if (g_frames & 1) return;                        /* 2 フレームに 1 ドット */
-    if ((g_cred_pos & 15) == 0) put_line(g_cred_pos >> 4, (u8)(g_cred_pos + 208));
+    /* 画面の下端は g_cred_pos + 211。行を見え始める位置（+208）で描くと、16 ドットごとの描き直しの直前の
+     * 3 ドットぶん、一周前の行の頭が下端に覗く。1 行先（+224、まだ画面の外）を描いておく */
+    if (g_cred_pos == 0) put_line(0, 208);
+    if ((g_cred_pos & 15) == 0) put_line((u16)((g_cred_pos >> 4) + 1), (u8)(g_cred_pos + 224));
     g_cred_pos++;
     vdp_wreg(23, (u8)g_cred_pos);
 }
